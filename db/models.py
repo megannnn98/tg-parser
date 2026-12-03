@@ -206,3 +206,32 @@ class CollectionCursor(Base):
     linked_chat_id: Mapped[int] = mapped_column(BigInteger)
     profile_hash: Mapped[str] = mapped_column(Text)
     last_message_id: Mapped[int] = mapped_column(BigInteger)
+
+
+class RawTelegramMessage(Base):
+    """Original channel posts and discussion messages, identified by actual chat."""
+    __tablename__ = "raw_telegram_messages"
+    __table_args__ = (
+        PrimaryKeyConstraint("chat_id", "message_id"),
+        Index("ix_raw_telegram_messages_sender_user_id_date", "sender_user_id", "date"),
+        Index("ix_raw_telegram_messages_channel_id_date", "channel_id", "date"),
+    )
+
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"))
+    source: Mapped[str] = mapped_column(Text)
+    sender_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    sender_chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    text: Mapped[str | None] = mapped_column(Text)
+    reply_to_message_id: Mapped[int | None] = mapped_column(BigInteger)
+    media_type: Mapped[str | None] = mapped_column(Text)
+    service_type: Mapped[str | None] = mapped_column(Text)
+
+
+class RawCollectionCursor(Base):
+    __tablename__ = "raw_collection_cursors"
+
+    chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    last_message_id: Mapped[int] = mapped_column(BigInteger)

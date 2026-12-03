@@ -11,7 +11,7 @@ from dagster import (
 )
 
 
-async def collect_profiles(log):
+async def collect_channels(log):
     from config import CHANNELS
     from db.engine import create_engine, session_factory
     from parser.dagster_collector import collect_incremental
@@ -25,8 +25,8 @@ async def collect_profiles(log):
         await engine.dispose()
 
 
-@asset(group_name="telegram", description="Raw comments from existing profiles in configured channels, stored in PostgreSQL.")
-def telegram_comments(context: AssetExecutionContext):
+@asset(group_name="telegram", description="Raw posts and discussion messages from configured Telegram channels, stored in PostgreSQL.")
+def telegram_messages(context: AssetExecutionContext):
     directory = Path(os.getenv("SESSION_DIR", "."))
     directory.mkdir(parents=True, exist_ok=True)
     # Protect the same Telegram session even from simultaneous manual runs.
@@ -37,9 +37,7 @@ def telegram_comments(context: AssetExecutionContext):
             raise Failure("Another Telegram collection is already running") from exc
         if not (directory / "my_session.session").is_file():
             raise Failure("Telegram session is missing; run scripts.login first")
-        totals = asyncio.run(collect_profiles(context.log))
-    if not totals["users"]:
-        context.log.warning("No previously collected profiles in PostgreSQL")
+        totals = asyncio.run(collect_channels(context.log))
     if totals["failed_channels"]:
         raise Failure("Collection incomplete; saved messages remain in PostgreSQL",
                       metadata=totals)
@@ -47,12 +45,12 @@ def telegram_comments(context: AssetExecutionContext):
 
 
 collection_job = define_asset_job(
-    "collect_telegram_comments", selection=AssetSelection.assets(telegram_comments)
+    "collect_telegram_messages", selection=AssetSelection.assets(telegram_messages)
 )
 daily_collection = ScheduleDefinition(
     job=collection_job, cron_schedule="0 3 * * *",
     execution_timezone="Asia/Almaty",
     default_status=DefaultScheduleStatus.RUNNING,
 )
-defs = Definitions(assets=[telegram_comments], jobs=[collection_job],
+defs = Definitions(assets=[telegram_messages], jobs=[collection_job],
                    schedules=[daily_collection])
