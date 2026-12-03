@@ -1,77 +1,49 @@
 #!/usr/bin/env bash
-# Rolls the server to the newest commit of a branch. Run from a work computer:
-#   ssh root@SERVER 'bash -s' < deploy/deploy.sh
-#   ssh root@SERVER 'BRANCH=feat/auth-deploy bash -s' < deploy/deploy.sh
-# Steps: working tree check -> backup -> git pull -> build -> migration -> web.
-# Recreating `web` ends a comment collection or an analysis that is running.
 set -euo pipefail
-
 APP_DIR="${APP_DIR:-/root/telegram-comments}"
 BRANCH="${BRANCH:-main}"
+RESET_DATABASE="${RESET_DATABASE:-0}"
+FIRST_RUN="${FIRST_RUN:-0}"
 cd "$APP_DIR"
-
 COMPOSE=(docker compose -f docker-compose.prod.yml)
 PG=telegram-comments-prod-postgres-1
-WEB=telegram-comments-prod-web-1
-
-echo "== 1. working tree"
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "STOP: uncommitted changes in $APP_DIR. Nothing was changed."
-  git status --short
-  exit 1
-fi
-[ -f .env ] || { echo "STOP: $APP_DIR/.env is missing. Nothing was changed."; exit 1; }
-
-echo "== 2. backup"
-if docker inspect "$PG" >/dev/null 2>&1; then
-  mkdir -p backups
-  BACKUP="backups/telegram_comments-$(date +%F-%H%M)-pre-deploy.dump"
-  docker exec "$PG" sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' </dev/null > "$BACKUP"
-  ls -la "$BACKUP"
-  [ -s "$BACKUP" ] || { echo "STOP: the backup is empty."; exit 1; }
-else
-  echo "no database container yet: first deployment, nothing to back up"
-fi
-
-echo "== 3. code"
-BEFORE=$(git rev-parse --short HEAD)
-git fetch --quiet origin "$BRANCH"
-git checkout --quiet "$BRANCH"
+OLD_WEB=telegram-comments-prod-web-1
+[[ "$RESET_DATABASE" =~ ^[01]$ && "$FIRST_RUN" =~ ^[01]$ ]] || { echo "Flags must be 0 or 1"; exit 1; }
+[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Dirty working tree"; exit 1; }
+[ -f .env ] || { echo "Missing .env"; exit 1; }
+git fetch origin "$BRANCH"
+git checkout "$BRANCH"
 git pull --ff-only origin "$BRANCH"
-AFTER=$(git rev-parse --short HEAD)
-echo "was $BEFORE, now $AFTER"
-
-echo "== 4. image"
-"${COMPOSE[@]}" build web </dev/null 2>&1 | tail -3
-
-echo "== 5. database and migration"
-"${COMPOSE[@]}" up -d postgres </dev/null 2>&1 | tail -2
-"${COMPOSE[@]}" run --rm migrate </dev/null 2>&1 | tail -3
-
-echo "== 6. web"
-"${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate web </dev/null 2>&1 | tail -2
-STATE=starting
-for _ in $(seq 1 45); do
-  STATE=$(docker inspect -f '{{.State.Health.Status}}' "$WEB")
-  [ "$STATE" = healthy ] && break
-  sleep 4
-done
-echo "web: $STATE"
-[ "$STATE" = healthy ] || {
-  echo "STOP: web did not come up. Logs: docker logs $WEB. Roll back: git checkout $BEFORE, build, up."
-  exit 1
-}
-
-echo "== 7. checks"
-docker exec "$WEB" python -c "
-import urllib.request as u, urllib.error as e
-def status(path):
-    try:
-        return u.urlopen('http://127.0.0.1:8000' + path, timeout=5).status
-    except e.HTTPError as error:
-        return error.code
-print('login page:', status('/login'), '(200 expected)')
-print('API without a session:', status('/api/v1/profiles'), '(401 expected)')
-" </dev/null
-
-echo "== done"
+"${COMPOSE[@]}" config --quiet
+"${COMPOSE[@]}" build dagster-webserver
+"${COMPOSE[@]}" up -d --wait postgres
+if docker inspect "$OLD_WEB" >/dev/null 2>&1; then
+  docker stop "$OLD_WEB"
+fi
+"${COMPOSE[@]}" stop dagster-daemon dagster-webserver
+# The Telegram session and channels live in app-data; never remove that volume.
+# Backup and verify the archive before any database reset.
+mkdir -p backups
+umask 077
+BACKUP="backups/telegram_comments-$(date +%F-%H%M%S)-pre-deploy.dump"
+docker exec "$PG" sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' </dev/null > "$BACKUP"
+[ -s "$BACKUP" ] || { echo "Empty database backup"; exit 1; }
+docker exec -i "$PG" pg_restore --list < "$BACKUP" >/dev/null
+echo "Backup: $BACKUP"
+if [ "$RESET_DATABASE" = 1 ]; then
+  docker exec "$PG" sh -eu -c '
+    case "$POSTGRES_DB" in ""|postgres|template0|template1) echo "Refusing to reset system database"; exit 1;; esac
+    dropdb --force -U "$POSTGRES_USER" --maintenance-db=postgres -- "$POSTGRES_DB"
+    createdb -U "$POSTGRES_USER" --maintenance-db=postgres -- "$POSTGRES_DB"
+  '
+fi
+"${COMPOSE[@]}" run --rm --no-deps migrate
+"${COMPOSE[@]}" up -d --remove-orphans --wait dagster-webserver
+# Keep the scheduler stopped during the initial explicit run.
+RESULT=0
+if [ "$FIRST_RUN" = 1 ]; then
+  "${COMPOSE[@]}" exec -T dagster-webserver dagster job execute -f /app/dagster_pipeline.py -j collect_telegram_messages || RESULT=$?
+fi
+"${COMPOSE[@]}" up -d --wait dagster-daemon
+"${COMPOSE[@]}" ps
+exit "$RESULT"

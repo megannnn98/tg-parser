@@ -1,42 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Awaitable, Callable
-
-from parser.telegram import FATAL_TG_ERRORS, get_chat_with_retry
-
-
-@dataclass(frozen=True)
-class ChannelContext:
-    username: str
-    chat: object
-    linked_chat_id: int | None
-
-
-async def resolve_channel_context(
-    tg_client,
-    channel_username: str,
-    logger,
-    *,
-    require_discussion: bool = True,
-    no_discussion_message: str | None = None,
-) -> ChannelContext | None:
-    channel = await get_chat_with_retry(tg_client, channel_username, logger)
-    linked_chat_id = channel.linked_chat.id if channel.linked_chat else None
-
-    if linked_chat_id is None:
-        logger.warning(
-            no_discussion_message
-            or f"Channel {channel_username} has no linked discussion"
-        )
-        if require_discussion:
-            return None
-
-    return ChannelContext(
-        username=channel_username,
-        chat=channel,
-        linked_chat_id=linked_chat_id,
-    )
+from parser.telegram import FATAL_TG_ERRORS
 
 
 async def sweep_channels(

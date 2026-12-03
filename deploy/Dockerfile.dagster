@@ -1,0 +1,17 @@
+FROM python:3.12-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends gcc build-essential && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY config.py channels.json dagster_pipeline.py alembic.ini ./
+COPY db/ db/
+COPY alembic/ alembic/
+COPY parser/dagster_collector.py parser/telegram.py parser/channel_sweep.py parser/logger.py parser/
+COPY scripts/login.py scripts/login.py
+COPY deploy/entrypoint.sh deploy/dagster-entrypoint.sh deploy/
+COPY deploy/dagster.yaml /opt/dagster/dagster.yaml
+RUN useradd --create-home --uid 1000 app && mkdir -p /app/data /app/data/dagster && chown -R app:app /app/data
+USER app
+ENV DATA_DIR=/app/data SESSION_DIR=/app/data/session CHANNELS_PATH=/app/data/channels.json DAGSTER_HOME=/app/data/dagster PYTHONUNBUFFERED=1 PYTHONPATH=/app
+ENTRYPOINT ["/bin/sh","/app/deploy/dagster-entrypoint.sh"]
+CMD ["dagster-webserver","-h","0.0.0.0","-p","3000","-f","/app/dagster_pipeline.py"]

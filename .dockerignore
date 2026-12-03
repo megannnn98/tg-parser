@@ -1,19 +1,12 @@
-# The project is mounted at run time; the image only needs requirements.txt
-# installed. Keep secrets, data and local environments out of it.
 .git
 .env
 .env.*
 *.session
-*.session-journal
-*.session.invalid
+*.session-*
+*.session.*
 data
-.venv
-.venv-gpu
-frontend/node_modules
-frontend/dist
-android
+backups
+.venv*
 **/__pycache__
-.mypy_cache
 .pytest_cache
 .ruff_cache
-backups
