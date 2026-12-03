@@ -37,5 +37,21 @@ jobs:
       - run: pip install -r requirements.collector.txt pytest
       - run: python -m compileall -q dagster_pipeline.py parser db services
       - run: alembic upgrade head
-      - run: python -m pytest -q tests/test_dagster_pipeline.py
-      - run: docker build -f deploy/Dockerfile.dagster -t telegram-collector:test .
+      - run: python -m pytest -q collector_tests/test_dagster_pipeline.py
+      - run: docker build -f deploy/Dockerfile.dagster -t telegram-comments:dagster .
+      - name: Validate deployment configuration
+        run: |
+          printf 'API_ID=12345\nAPI_HASH=00000000000000000000000000000000\nPOSTGRES_PASSWORD=telegram\n' > .env
+          docker compose -f docker-compose.prod.yml config --quiet
+      - name: Smoke test Docker deployment
+        run: |
+          docker compose -f docker-compose.prod.yml up -d --wait postgres
+          docker compose -f docker-compose.prod.yml run --rm --no-deps migrate
+          docker compose -f docker-compose.prod.yml up -d --wait dagster-webserver dagster-daemon
+          docker compose -f docker-compose.prod.yml exec -T dagster-webserver dagster job list -f /app/dagster_pipeline.py
+      - name: Deployment logs
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --no-color
+      - name: Clean up test deployment
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down -v

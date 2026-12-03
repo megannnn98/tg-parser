@@ -1,6 +1,7 @@
 import pytest
 from dagster import Definitions, materialize
 import dagster_pipeline as pipeline
+from parser.dagster_collector import scan_history, message_row
 
 
 def test_definitions():

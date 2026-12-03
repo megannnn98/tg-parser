@@ -36,6 +36,22 @@ docker compose -f docker-compose.prod.yml up -d --remove-orphans dagster-webserv
 `deploy/deploy.sh`: он сохраняет backup, обновляет ветку, собирает образ,
 останавливает старый web и запускает Dagster.
 
+Для первого перехода с очисткой старой базы, после проверки CI и слияния PR:
+```bash
+cd /root/telegram-comments
+git fetch origin main
+git checkout main
+git pull --ff-only origin main
+RESET_DATABASE=1 FIRST_RUN=1 bash deploy/deploy.sh
+```
+Флаг RESET_DATABASE=1 удаляет и пересоздаёт только базу приложения, после
+проверки резервной копии. Не используйте его при обычных обновлениях.
+Том app-data с Telegram-сессией и списком каналов не удаляется.
+FIRST_RUN=1 выполняет первую материализацию до запуска daemon.
+Обычное обновление: bash deploy/deploy.sh (без флагов).
+Обе команды Compose используют одну конфигурацию: docker-compose.yml
+указывает на docker-compose.prod.yml. Старый код не является частью запуска.
+
 Dagster UI доступен только на loopback. Для удалённого доступа:
 ```bash
 ssh -L 3000:127.0.0.1:3000 user@SERVER
@@ -62,7 +78,7 @@ ssh -L 3000:127.0.0.1:3000 user@SERVER
 
 ```bash
 pip install -r requirements.collector.txt pytest
-python -m pytest -q tests/test_dagster_pipeline.py
+python -m pytest -q collector_tests/test_dagster_pipeline.py
 ```
 
 Предыдущая документация и аналитические эксперименты остались в истории Git.

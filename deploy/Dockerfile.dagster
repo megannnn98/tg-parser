@@ -6,8 +6,7 @@ RUN pip install --no-cache-dir -r requirements.collector.txt
 COPY config.py channels.json dagster_pipeline.py alembic.ini ./
 COPY db/ db/
 COPY alembic/ alembic/
-COPY parser/dagster_collector.py parser/telegram.py parser/channel_sweep.py parser/user_collector.py parser/utils.py parser/logger.py parser/measure_time.py parser/
-COPY services/__init__.py services/ingest.py services/
+COPY parser/dagster_collector.py parser/telegram.py parser/channel_sweep.py parser/logger.py parser/
 COPY scripts/login.py scripts/login.py
 COPY deploy/entrypoint.sh deploy/dagster-entrypoint.sh deploy/
 COPY deploy/dagster.yaml /opt/dagster/dagster.yaml
