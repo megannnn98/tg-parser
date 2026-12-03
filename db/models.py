@@ -194,3 +194,15 @@ class ChunkMessageLink(Base):
     chunk_id: Mapped[int] = mapped_column(ForeignKey("chunks.id", ondelete="CASCADE"))
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id"))
     position: Mapped[int] = mapped_column(Integer)
+
+
+class CollectionCursor(Base):
+    """Last fully scanned discussion position for the current profile set."""
+    __tablename__ = "collection_cursors"
+
+    channel_id: Mapped[int] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True
+    )
+    linked_chat_id: Mapped[int] = mapped_column(BigInteger)
+    profile_hash: Mapped[str] = mapped_column(Text)
+    last_message_id: Mapped[int] = mapped_column(BigInteger)

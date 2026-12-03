@@ -12,33 +12,15 @@ from dagster import (
 
 
 async def collect_profiles(log):
-    from sqlalchemy import select
     from config import CHANNELS
     from db.engine import create_engine, session_factory
-    from db.models import User
-    from parser.user_collector import UserCollectorConfig, collect_user_comments
+    from parser.dagster_collector import collect_incremental
 
     if not CHANNELS:
         raise RuntimeError("No configured channels")
     engine = create_engine()
     try:
-        sessions = session_factory(engine)
-        async with sessions() as session:
-            ids = list(await session.scalars(
-                select(User.tg_id).where(User.profile_collected_at.is_not(None))
-                .order_by(User.tg_id)
-            ))
-        totals = dict(users=len(ids), channels=len(CHANNELS), fetched=0,
-                      new=0, duplicates=0, failed_channels=0)
-        cfg = UserCollectorConfig(channels=CHANNELS)
-        for index, tg_id in enumerate(ids, 1):
-            log.info("Collecting profile %d/%d", index, len(ids))
-            result = await collect_user_comments(sessions, cfg, tg_id)
-            totals["fetched"] += result.fetched
-            totals["new"] += result.new
-            totals["duplicates"] += result.duplicates
-            totals["failed_channels"] += result.channels_failed
-        return totals
+        return await collect_incremental(session_factory(engine), CHANNELS, log)
     finally:
         await engine.dispose()
 
