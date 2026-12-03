@@ -58,7 +58,7 @@ def test_incremental_history_includes_every_sender_and_media():
                                   text=text, date=datetime.now(timezone.utc),
                                   media=SimpleNamespace(value="photo") if mid == 12 else None)
 
-    async def save(rows):
+    async def save(rows, high, offset):
         saved.extend(rows)
         return len(rows)
 
@@ -77,7 +77,7 @@ def test_failed_write_does_not_return_checkpoint():
     async def history():
         yield SimpleNamespace(id=11, text="new")
 
-    async def save(rows):
+    async def save(rows, high, offset):
         raise RuntimeError("database failed")
 
     with pytest.raises(RuntimeError, match="database failed"):

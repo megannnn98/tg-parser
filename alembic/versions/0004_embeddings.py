@@ -10,7 +10,6 @@ Revises: 0003
 Create Date: 2026-10-08
 """
 import sqlalchemy as sa
-from pgvector.sqlalchemy import Vector
 
 from alembic import op
 
@@ -20,6 +19,18 @@ branch_labels = None
 depends_on = None
 
 DIMENSIONS = 768
+
+
+class Vector(sa.types.UserDefinedType):
+    """DDL-only historical vector type; no runtime pgvector package needed."""
+
+    cache_ok = True
+
+    def __init__(self, dimensions):
+        self.dimensions = dimensions
+
+    def get_col_spec(self, **kw):
+        return f"vector({self.dimensions})"
 
 
 def _created_at() -> sa.Column:

@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     DateTime,
+    CheckConstraint,
     ForeignKey,
     Identity,
     Index,
@@ -69,6 +70,16 @@ class RawTelegramMessage(Base):
 
 class RawCollectionCursor(Base):
     __tablename__ = "raw_collection_cursors"
+    __table_args__ = (
+        CheckConstraint(
+            "(scan_high_id IS NULL AND scan_offset_id IS NULL) OR "
+            "(scan_high_id IS NOT NULL AND scan_offset_id IS NOT NULL AND "
+            "scan_high_id >= scan_offset_id AND scan_offset_id > last_message_id)",
+            name="ck_raw_collection_cursors_scan",
+        ),
+    )
 
     chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     last_message_id: Mapped[int] = mapped_column(BigInteger)
+    scan_high_id: Mapped[int | None] = mapped_column(BigInteger)
+    scan_offset_id: Mapped[int | None] = mapped_column(BigInteger)
