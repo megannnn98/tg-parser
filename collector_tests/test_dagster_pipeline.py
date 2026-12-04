@@ -58,7 +58,7 @@ def test_incremental_history_includes_every_sender_and_media():
                                   text=text, date=datetime.now(timezone.utc),
                                   media=SimpleNamespace(value="photo") if mid == 12 else None)
 
-    async def save(rows):
+    async def save(rows, high, offset):
         saved.extend(rows)
         return len(rows)
 
@@ -77,7 +77,7 @@ def test_failed_write_does_not_return_checkpoint():
     async def history():
         yield SimpleNamespace(id=11, text="new")
 
-    async def save(rows):
+    async def save(rows, high, offset):
         raise RuntimeError("database failed")
 
     with pytest.raises(RuntimeError, match="database failed"):
@@ -93,3 +93,23 @@ def test_channel_post_without_user():
     assert row["sender_chat_id"] == -1009
     assert row["text"] == "post"
     assert row["source"] == "channel"
+
+
+def test_skipped_channel_logs_error_and_traceback(caplog):
+    import asyncio
+    import logging
+
+    from parser.channel_sweep import sweep_channels
+
+    async def handler(username):
+        raise ConnectionError("peer reset")
+
+    logger = logging.getLogger("sweep-test")
+    with caplog.at_level(logging.ERROR, logger="sweep-test"):
+        failed = asyncio.run(sweep_channels(
+            ["one"], logger, handler, fatal_message=lambda username: username,
+        ))
+    assert failed == 1
+    record = caplog.records[0]
+    assert "peer reset" in record.getMessage()
+    assert record.exc_info and record.exc_info[0] is ConnectionError

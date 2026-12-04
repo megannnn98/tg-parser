@@ -2,7 +2,6 @@ dagster>=1.10,<2
 dagster-webserver>=1.10,<2
 alembic==1.18.4
 asyncpg==0.31.0
-pgvector==0.4.2
 psycopg[binary]==3.3.6
 pyrogram==2.0.106
 python-dotenv==1.0.1
