@@ -44,6 +44,10 @@ RESULT=0
 if [ "$FIRST_RUN" = 1 ]; then
   "${COMPOSE[@]}" exec -T dagster-webserver dagster job execute -f /app/dagster_pipeline.py -j collect_telegram_messages || RESULT=$?
 fi
-"${COMPOSE[@]}" up -d --wait dagster-daemon
+# The daemon has no healthcheck, and compose refuses --wait for it:
+# check instead that it is still running a few seconds after the start.
+"${COMPOSE[@]}" up -d dagster-daemon
+sleep 10
+[ -n "$("${COMPOSE[@]}" ps --status running -q dagster-daemon)" ] || { echo "dagster-daemon is not running"; "${COMPOSE[@]}" logs --tail 50 dagster-daemon; exit 1; }
 "${COMPOSE[@]}" ps
 exit "$RESULT"
