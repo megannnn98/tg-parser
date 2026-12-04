@@ -20,7 +20,8 @@ async def sweep_channels(
             raise
         except Exception as exc:
             failed += 1
-            logger.error(f"[{channel_username}] failed ({type(exc).__name__}), skipped")
+            # Keep the message and traceback: they are the only record of a night run.
+            logger.error(f"[{channel_username}] failed, skipped: {exc!r}", exc_info=True)
 
     if failed:
         logger.warning(f"{failed} of {len(channels)} channels failed")
